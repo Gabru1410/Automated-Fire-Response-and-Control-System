@@ -1,0 +1,347 @@
+
+#include <Servo.h>
+
+// ================= MOTOR PINS =================
+#define IN1 10
+#define IN2 9
+#define IN3 8
+#define IN4 7
+
+#define ENA 11
+#define ENB 6
+
+// ================= FLAME SENSORS =================
+// RIGHT = A0
+// CENTER = A1
+// LEFT = A2
+
+#define FLAME_RIGHT  A0
+#define FLAME_CENTER A1
+#define FLAME_LEFT   A2
+
+// ================= SERVO & RELAY =================
+#define SERVO_PIN 5
+#define RELAY_PIN 4
+
+// ================= SETTINGS =================
+
+#define FIRE_DETECT 850
+#define FIRE_STOP   600
+
+int speedLeft = 140;
+int speedRight = 140;
+
+int turnTime = 150;
+int forwardTime = 200;
+
+int servoLeft = 50;
+int servoCenter = 90;
+int servoRight = 130;
+
+// IMPORTANT: ACTIVE-LOW RELAY
+#define RELAY_ON LOW
+#define RELAY_OFF HIGH
+
+Servo fireServo;
+
+
+// ================= SETUP =================
+
+void setup() {
+
+  Serial.begin(9600);
+
+  // Set relay OFF immediately
+  digitalWrite(RELAY_PIN, HIGH);
+  pinMode(RELAY_PIN, OUTPUT);
+  digitalWrite(RELAY_PIN, HIGH);
+
+  // Motor pins
+  pinMode(IN1, OUTPUT);
+  pinMode(IN2, OUTPUT);
+  pinMode(IN3, OUTPUT);
+  pinMode(IN4, OUTPUT);
+
+  pinMode(ENA, OUTPUT);
+  pinMode(ENB, OUTPUT);
+
+  // Servo
+  fireServo.attach(SERVO_PIN);
+  fireServo.write(servoCenter);
+
+  stopCar();
+
+  pumpOff();
+
+  delay(2000);
+
+  Serial.println("FIRE FIGHTER ROBOT READY");
+  Serial.println("PUMP OFF");
+}
+
+
+// ================= MAIN LOOP =================
+
+void loop() {
+
+  int rightValue = analogRead(FLAME_RIGHT);
+  int centerValue = analogRead(FLAME_CENTER);
+  int leftValue = analogRead(FLAME_LEFT);
+
+  // Display sensor readings
+  Serial.print("Right: ");
+  Serial.print(rightValue);
+
+  Serial.print(" Center: ");
+  Serial.print(centerValue);
+
+  Serial.print(" Left: ");
+  Serial.println(leftValue);
+
+
+  // ==========================================
+  // NO FIRE
+  // ==========================================
+
+  if (rightValue > FIRE_DETECT &&
+      centerValue > FIRE_DETECT &&
+      leftValue > FIRE_DETECT) {
+
+    stopCar();
+    pumpOff();
+
+    delay(100);
+    return;
+  }
+
+
+  // ==========================================
+  // FIRE CLOSE TO CENTER
+  // ==========================================
+
+  if (centerValue <= FIRE_STOP) {
+
+    stopCar();
+
+    Serial.println("FIRE IN CENTER");
+    Serial.println("STARTING WATER SPRAY");
+
+    delay(300);
+
+    sprayWater();
+
+    delay(1000);
+
+    return;
+  }
+
+
+  // ==========================================
+  // RIGHT SENSOR DETECTS FIRE
+  // ==========================================
+
+  if (rightValue < FIRE_DETECT &&
+      rightValue < leftValue &&
+      rightValue < centerValue) {
+
+    Serial.println("FIRE RIGHT - TURNING RIGHT");
+
+    pumpOff();
+
+    turnRight();
+
+    delay(turnTime);
+
+    stopCar();
+
+    delay(100);
+
+    return;
+  }
+
+
+  // ==========================================
+  // LEFT SENSOR DETECTS FIRE
+  // ==========================================
+
+  if (leftValue < FIRE_DETECT &&
+      leftValue < rightValue &&
+      leftValue < centerValue) {
+
+    Serial.println("FIRE LEFT - TURNING LEFT");
+
+    pumpOff();
+
+    turnLeft();
+
+    delay(turnTime);
+
+    stopCar();
+
+    delay(100);
+
+    return;
+  }
+
+
+  // ==========================================
+  // CENTER SENSOR DETECTS FIRE
+  // ==========================================
+
+  if (centerValue < FIRE_DETECT) {
+
+    Serial.println("FIRE CENTER - MOVING FORWARD");
+
+    pumpOff();
+
+    forward();
+
+    delay(forwardTime);
+
+    stopCar();
+
+    delay(100);
+
+    return;
+  }
+
+
+  // ==========================================
+  // SAFETY
+  // ==========================================
+
+  stopCar();
+  pumpOff();
+
+  delay(100);
+}
+
+
+// =================================================
+// MOTOR FUNCTIONS
+// =================================================
+
+void forward() {
+
+  analogWrite(ENA, speedRight);
+  analogWrite(ENB, speedLeft);
+
+  digitalWrite(IN1, HIGH);
+  digitalWrite(IN2, LOW);
+
+  digitalWrite(IN3, HIGH);
+  digitalWrite(IN4, LOW);
+}
+
+
+void backward() {
+
+  analogWrite(ENA, speedRight);
+  analogWrite(ENB, speedLeft);
+
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, HIGH);
+
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, HIGH);
+}
+
+
+void turnRight() {
+
+  analogWrite(ENA, speedRight);
+  analogWrite(ENB, speedLeft);
+
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, HIGH);
+
+  digitalWrite(IN3, HIGH);
+  digitalWrite(IN4, LOW);
+}
+
+
+void turnLeft() {
+
+  analogWrite(ENA, speedRight);
+  analogWrite(ENB, speedLeft);
+
+  digitalWrite(IN1, HIGH);
+  digitalWrite(IN2, LOW);
+
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, HIGH);
+}
+
+
+void stopCar() {
+
+  analogWrite(ENA, 0);
+  analogWrite(ENB, 0);
+
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, LOW);
+
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, LOW);
+}
+
+
+// =================================================
+// PUMP / RELAY FUNCTIONS
+// =================================================
+
+void pumpOn() {
+
+  digitalWrite(RELAY_PIN, RELAY_ON);
+
+  Serial.println("PUMP ON");
+}
+
+
+void pumpOff() {
+
+  digitalWrite(RELAY_PIN, RELAY_OFF);
+
+  Serial.println("PUMP OFF");
+}
+
+
+// =================================================
+// WATER SPRAY FUNCTION
+// =================================================
+
+void sprayWater() {
+
+  Serial.println("START SPRAYING");
+
+  stopCar();
+
+  // Make sure pump is OFF initially
+  pumpOff();
+
+  // Move servo to left
+  fireServo.write(servoLeft);
+  delay(500);
+
+  // Start pump during servo sweep
+  pumpOn();
+
+  // Sweep servo left and right
+  for (int i = 0; i < 3; i++) {
+
+    fireServo.write(servoRight);
+    delay(700);
+
+    fireServo.write(servoLeft);
+    delay(700);
+  }
+
+  // Return servo to center
+  fireServo.write(servoCenter);
+  delay(500);
+
+  // Stop pump after servo finishes
+  pumpOff();
+
+  Serial.println("SPRAY COMPLETE");
+}
